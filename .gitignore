@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.azure/
+.venv/
+__pycache__/
+/weekend-support-demo.zip
+/evals-session/data/responses_v*.jsonl
+/weekend-support-demo/support-evals.json
+.DS_Store
+Thumbs.db
