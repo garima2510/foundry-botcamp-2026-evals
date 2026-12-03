@@ -48,6 +48,8 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Compare the saved agent versions
         uses: microsoft/ai-agent-evals@22a09a8f9dbc407e3a5429db9635111fb669f463 # v3-beta
+        env:
+          PIP_CONSTRAINT: ${{ github.workspace }}/.github/workflows/foundry-evals-constraints.txt
         with:
           azure-ai-project-endpoint: ${{ vars.FOUNDRY_PROJECT_ENDPOINT }}
           deployment-name: ${{ vars.JUDGE_DEPLOYMENT }}
