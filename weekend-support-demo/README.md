@@ -87,19 +87,110 @@ Choose the judge deployment, review mappings, name the run `support-before`, and
 
 4. Upload it as `support-golden-v3`. Keep v2 frozen. To compare on v3, run **both** versions on nine cases. Commit the reviewed v3 file before choosing v3 in GitHub; uploading it in Foundry doesn't update GitHub.
 
-## 8. Optional: run the same experiment from GitHub Actions
+## 8. Optional: run the same experiment from GitHub Actions (CI/CD)
 
-The [workflow](../.github/workflows/foundry-evals.yml) is manual, authenticates without an Azure secret and compares **existing** agent versions. It wraps the selected JSONL rows in the JSON object the Microsoft action requires. The default `v2` works with the committed file; `v3` is the extension exercise.
+The [workflow](../.github/workflows/foundry-evals.yml) runs the golden dataset against **two existing agent versions** (baseline and candidate). It then posts a comparison to the GitHub job summary. It signs in to Azure with OpenID Connect (OIDC), so you don't store any password or client secret in GitHub. It only runs when you start it manually; pushes and pull requests don't trigger it.
 
-1. Use a repository where you have permission to run Actions. If the environment and identity are already configured for your two agent versions, go straight to item 6. Otherwise, complete items 2-5 with your repository and Azure administrators. Pushing a commit or opening a pull request does not start this workflow.
-2. In GitHub **Settings > Environments**, create `bootcamp-evals`; restrict it to the trusted default branch. Add reviewers if appropriate. Allow the workflow's actions under repository/organization Actions policies.
-3. In the bootcamp tenant, create or select an Entra **app registration** for this job. Under **Certificates & secrets > Federated credentials**, add GitHub Actions trust for your owner, repo, and **Environment** `bootcamp-evals` (not Branch). Issuer `https://token.actions.githubusercontent.com`; audience `api://AzureADTokenExchange`. Standard subject: `repo:OWNER/REPO:environment:bootcamp-evals`. Organizations using customized subjects must match the actual subject instead.
-4. In Azure Access control (IAM), grant the identity **Foundry User** on the Foundry account serving the project/model deployments. It needs evaluation access and model inference; it doesn't provision resources. Preserve any project-specific tool access needed by your agent. A network-isolated project needs a runner that can reach it.
-5. In that GitHub **environment**, add these **environment variables** (not secrets): `AZURE_CLIENT_ID` (application/client ID, not object ID), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `FOUNDRY_PROJECT_ENDPOINT` (project Overview endpoint ending in `/api/projects/<project>`), `JUDGE_DEPLOYMENT` (deployment name), `BASELINE_AGENT` and `CANDIDATE_AGENT` (each `agent-name:version`), `ROUTING_EVALUATOR` (registered catalog name, not display label). The pinned action looks up evaluator metadata by name/latest; don't edit the rubric mid-comparison.
-6. From **Actions > Foundry support evaluation > Run workflow**, choose the default branch and `v2`, then submit. The workflow must exist on the default branch to appear. Inspect **Prepare**, **Sign in**, then **Compare**. Open the job summary for scores and Foundry results for individual failures.
-7. Troubleshooting: missing v3 means the reviewed file isn't on that branch; OIDC login errors usually require checking tenant/client ID, environment and subject; 403 after login requires checking the workload identity's RBAC/network; unknown evaluator requires the registered catalog name in this project.
+Before you start, you need:
 
-A green workflow is **not** a passing policy test. This workflow produces a comparison report. To block releases, add an explicit failing threshold/coverage check and require that check in branch protection. See [Microsoft's action and quality-gate examples](https://learn.microsoft.com/azure/foundry/how-to/evaluation-github-action).
+- Both agent versions saved in Foundry, for example `<agent-name>:<baseline-version>` (flawed instructions) and `<agent-name>:<candidate-version>` (fixed instructions).
+- The custom routing evaluator from step 5, saved in the evaluator catalog.
+- A GitHub repository containing this folder and `.github/workflows/`, with GitHub Actions enabled.
+- Permission to create an Entra app registration and assign Azure roles, or an administrator who can do this for you.
 
-The Compare step uses [SDK constraints](../.github/workflows/foundry-evals-constraints.txt) for the pinned Microsoft action. Update these together: the action needs `beta.evaluators.get_version` to discover judge parameters. The workflow also passes `JUDGE_DEPLOYMENT` as the custom evaluator's required `model` parameter. After changing workflow dependencies, dispatch a **new run** on the updated commit rather than rerunning the failed job on its old commit.
+Placeholders such as `<owner>` must be replaced with your own values. Never commit those values to the repository.
+
+### 8.1 Push the repository
+
+1. Push the repository, including `.github/workflows/foundry-evals.yml` and `.github/workflows/foundry-evals-constraints.txt`, to the **default branch** (usually `main`). GitHub only shows **Run workflow** for workflows on the default branch.
+2. Check that `.env` files, local result files and ZIP archives aren't staged. They're already listed in [`.gitignore`](../.gitignore).
+
+### 8.2 Create the GitHub environment
+
+1. In GitHub, go to **Settings > Environments > New environment**.
+2. Name it exactly `bootcamp-evals`. The workflow refers to this name.
+3. Optional: under **Deployment branches and tags**, allow only the default branch. Add required reviewers if someone should approve each run.
+
+### 8.3 Create an identity for GitHub in Entra ID
+
+1. In the Azure portal, go to **Microsoft Entra ID > App registrations > New registration**. Give it a name such as `<your-prefix>-github-evals` and keep the defaults.
+2. On the app's **Overview** page, note the **Application (client) ID** and the **Directory (tenant) ID**. Don't use the Object ID.
+3. Go to **Certificates & secrets > Federated credentials > Add credential**. Select **GitHub Actions deploying Azure resources**, then enter:
+   - **Organization**: `<owner>` (your GitHub user or organization name)
+   - **Repository**: `<repo>`
+   - **Entity type**: **Environment**
+   - **GitHub environment name**: `bootcamp-evals`
+   - **Name**: any name, for example `github-bootcamp-evals`
+4. Check that the subject identifier is `repo:<owner>/<repo>:environment:bootcamp-evals`. The issuer must be `https://token.actions.githubusercontent.com` and the audience must be `api://AzureADTokenExchange`. If your organization uses customized OIDC subject claims, use the subject that GitHub actually sends.
+5. Don't create a client secret. OIDC replaces it.
+
+### 8.4 Give the identity access to Foundry
+
+1. Open the **Foundry resource** (the account that contains your project and model deployments) in the Azure portal.
+2. Go to **Access control (IAM) > Add role assignment**. Select **Foundry User**. Assign it to the app registration from 8.3. Assigning the role on the Foundry resource gives the identity access to the project, the agents and the judge model.
+3. Wait a few minutes for the role assignment to take effect.
+4. If the project uses private networking, GitHub-hosted runners can't reach it. Use a self-hosted runner inside the network.
+
+### 8.5 Collect the Foundry values
+
+| Value | Where to find it | Example format |
+|---|---|---|
+| Project endpoint | Foundry portal > project **Overview** > endpoint | `https://<resource>.services.ai.azure.com/api/projects/<project>` |
+| Judge deployment | **Models + endpoints** > deployment **name**, not model name | `<judge-deployment-name>` |
+| Baseline agent | Agent name and version that has the flawed instructions | `<agent-name>:<baseline-version>` |
+| Candidate agent | Agent name and version that has the fixed instructions | `<agent-name>:<candidate-version>` |
+| Routing evaluator | Evaluator catalog > your evaluator > the **name in the URL** (`.../evaluators/<name>/versions/<n>`), not its display label | `<routing-evaluator-name>` |
+| Subscription ID | Foundry resource **Overview** in Azure portal | GUID |
+
+### 8.6 Add the GitHub environment variables
+
+In **Settings > Environments > `bootcamp-evals` > Environment variables**, add the following variables. Use variables rather than secrets: none of these values is a credential, and access is controlled by OIDC and Azure RBAC.
+
+| Variable | Value |
+|---|---|
+| `AZURE_CLIENT_ID` | Application (client) ID from 8.3 |
+| `AZURE_TENANT_ID` | Directory (tenant) ID from 8.3 |
+| `AZURE_SUBSCRIPTION_ID` | Subscription ID from 8.5 |
+| `FOUNDRY_PROJECT_ENDPOINT` | Project endpoint from 8.5 |
+| `JUDGE_DEPLOYMENT` | Judge deployment name |
+| `BASELINE_AGENT` | `<agent-name>:<baseline-version>` |
+| `CANDIDATE_AGENT` | `<agent-name>:<candidate-version>` |
+| `ROUTING_EVALUATOR` | Registered evaluator name |
+
+### 8.7 Run the workflow
+
+1. Go to **Actions > Foundry support evaluation > Run workflow**.
+2. Select the default branch and dataset `v2`. Choose `v3` only after you've committed the reviewed nine-row file from step 7.
+3. Select **Run workflow** and open the run. The steps should run in this order:
+   - **Prepare the action input**: checks the dataset and builds the input JSON. Each evaluator receives the dataset fields. The custom evaluator also receives `JUDGE_DEPLOYMENT` as its required `model` parameter.
+   - **Sign in to Azure with GitHub OIDC**: exchanges the GitHub token for an Azure token.
+   - **Compare the saved agent versions**: uploads the dataset, runs both agents on every row, runs the four evaluators and generates a comparison.
+4. When the run finishes, open the run's **Summary** page to see the comparison table. Use **View run results** to see individual rows in Foundry.
+
+### 8.8 Read the results
+
+| Metric | Scale | What it tells you |
+|---|---|---|
+| `builtin.tool_call_success` | % of rows | Whether the agent used the File Search tool successfully. |
+| `builtin.groundedness` | 1-5 | Whether the answer is supported by the `context`. |
+| `builtin.similarity` | 1-5 | How close the answer is to `ground_truth`. |
+| Routing evaluator | Pass rate 0-1 | Whether weekend routing is correct. It is only meaningful for W1-W4. |
+
+Typical result: the routing evaluator improves from about **0.5** to **1.0**, because the baseline fails the four weekend rows and the fix passes them. Groundedness and similarity also go up, and tool success stays at 100%. This shows that the fix didn't affect how the agent retrieves information. The **Too few samples** label appears because eight rows aren't enough for a statistically significant result. Treat the change as a sign of direction, then confirm it by opening the individual W1-W4 rows.
+
+### 8.9 Troubleshooting
+
+| Symptom | Likely fix |
+|---|---|
+| **Run workflow** button is missing | The workflow isn't on the default branch. |
+| `AADSTS70021` / no matching federated identity | The subject must use **Environment** `bootcamp-evals` and the exact `<owner>/<repo>`. |
+| 401/403 after sign-in | Check that **Foundry User** is assigned on the Foundry resource and that the role assignment has taken effect. |
+| Unknown evaluator | Set `ROUTING_EVALUATOR` to the catalog name from the URL, not the display name. |
+| `requires ... parameters that are not provided: model` | Set `JUDGE_DEPLOYMENT`. The workflow passes it to the custom evaluator. |
+| `get_version` / missing evaluator parameters | Keep the [SDK constraints](../.github/workflows/foundry-evals-constraints.txt). The pinned action needs `azure-ai-projects` 2.1.0. |
+| `v3` is missing | Commit `support-golden-v3.jsonl` to the branch. |
+
+After you change the workflow or constraints, start a **new** run. **Re-run jobs** reuses the old commit.
+
+A green workflow means the comparison ran. It doesn't mean the agent passed. To block a release, add a threshold check (for example, the routing pass rate must be 1.0) and make that check required in branch protection. See [Microsoft's GitHub Action guidance](https://learn.microsoft.com/azure/foundry/how-to/evaluation-github-action).
 
