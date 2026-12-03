@@ -101,5 +101,5 @@ The [workflow](../.github/workflows/foundry-evals.yml) is manual, authenticates 
 
 A green workflow is **not** a passing policy test. This workflow produces a comparison report. To block releases, add an explicit failing threshold/coverage check and require that check in branch protection. See [Microsoft's action and quality-gate examples](https://learn.microsoft.com/azure/foundry/how-to/evaluation-github-action).
 
-The Compare step uses [SDK constraints](../.github/workflows/foundry-evals-constraints.txt) for the pinned Microsoft action. Update these together: the action needs `beta.evaluators.get_version` to discover judge parameters. After changing workflow dependencies, dispatch a **new run** on the updated commit rather than rerunning the failed job on its old commit.
+The Compare step uses [SDK constraints](../.github/workflows/foundry-evals-constraints.txt) for the pinned Microsoft action. Update these together: the action needs `beta.evaluators.get_version` to discover judge parameters. The workflow also passes `JUDGE_DEPLOYMENT` as the custom evaluator's required `model` parameter. After changing workflow dependencies, dispatch a **new run** on the updated commit rather than rerunning the failed job on its old commit.
 
