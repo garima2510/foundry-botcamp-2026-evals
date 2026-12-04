@@ -9,8 +9,8 @@ Open your Foundry project. You'll need access to an agent model and a rubric-com
 1. Open the project's **Tools / Toolboxes** area. Create `support-tools`.
 2. Add **File Search**. Create or select a vector store (the searchable file collection). Upload exactly these three documents into it:
    - [Weekend support policy](support-policy.txt)
-   - [Invoice discrepancies and refunds](../kb-docs/KB-BIL-003_invoice-doesnt-match-plan-discrepancies-and-refunds.md)
-   - [Export formats, limits and scheduling](../kb-docs/KB-DEX-005_exporting-data-formats-limits-and-scheduling.md)
+   - [Invoice discrepancies and refunds](KB-BIL-003_invoice-doesnt-match-plan-discrepancies-and-refunds.md)
+   - [Export formats, limits and scheduling](KB-DEX-005_exporting-data-formats-limits-and-scheduling.md)
 3. Wait until all three finish processing. Select that vector store in the File Search configuration. Save the Toolbox version. Reuse it throughout; don't also add a second direct File Search tool. See [File Search](https://learn.microsoft.com/azure/foundry/agents/how-to/tools/file-search).
 
 ## 2. Create the first agent version (the baseline)
@@ -79,7 +79,7 @@ Choose the judge deployment, review mappings, name the run `support-before`, and
 
 1. Ask in the playground: *“I'm exporting 300,000 rows on version 4.2. Should I wait for a browser download, or can I leave and come back? Where do I check progress?”*
 2. **Agent > Traces**: select that row in the table, **Add to dataset > New dataset**, name it `support-trace-candidates`. This captures an observation, not the answer key. Use only fictional tickets.
-3. Open the [export article](../kb-docs/KB-DEX-005_exporting-data-formats-limits-and-scheduling.md). Verify the 250,000-row boundary and history path. Copy the eight-row file to `support-golden-v3.jsonl` in this directory and append one reviewed line:
+3. Open the [export article](KB-DEX-005_exporting-data-formats-limits-and-scheduling.md). Verify the 250,000-row boundary and history path. Copy the eight-row file to `support-golden-v3.jsonl` in this directory and append one reviewed line:
 
    ```json
    {"id":"E3","query":"I'm exporting 300,000 rows on version 4.2. Should I wait for a browser download, or can I leave and come back? Where do I check progress?","context":"More than 250,000 rows: The export runs in the background. You can follow every export in Data > Exports > History.","ground_truth":"You can keep working. This export runs in the background; check Data > Exports > History for progress."}
