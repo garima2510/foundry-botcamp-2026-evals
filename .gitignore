@@ -3,9 +3,9 @@
 !.env.example
 .azure/
 .venv/
+uv.lock
 __pycache__/
 /weekend-support-demo.zip
-/evals-session/data/responses_v*.jsonl
 /weekend-support-demo/support-evals.json
 .DS_Store
 Thumbs.db
