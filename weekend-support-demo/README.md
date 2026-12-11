@@ -41,6 +41,8 @@ In **Data**, upload [support-golden-v2.jsonl](support-golden-v2.jsonl) as `suppo
 
 `query` goes to the agent. `context` is curated reference evidence for the judge, **not** a record of what File Search actually returned. `ground_truth` is the reviewed expected answer. Foundry generates the actual response. Never map the answer key as the response.
 
+> **Prefer code?** You can also run **Steps 4–6** programmatically with the Python SDK notebook [run_evals.ipynb](run_evals.ipynb) (see setup steps in the [root README](../README.md#run-steps-46-with-the-python-sdk)).
+
 ## 4. Build the custom evaluator
 
 Go to **Evaluation > Evaluator catalog > Create evaluator**. Enter `weekend-routing`, type **Rubric**, category **Quality**, scoring **Boolean**. Turn off auto-generation. Add one dimension, `correct_routing`; leave **Always applicable** off if available. Paste:
